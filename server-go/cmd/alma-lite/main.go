@@ -223,6 +223,17 @@ func runServe(args []string) {
 	reg.Handle(http.MethodPut, "/api/settings", settings.Group, true, settingsSvc.Put)
 	reg.Handle(http.MethodPost, "/api/settings/reset", settings.Group, false, settingsSvc.Reset)
 	reg.HandleWS("/ws/settings", settings.Group, settingsW)
+	// Mobile app opens /ws/threads as its primary sync/heartbeat WebSocket.
+	threadsW := &wshub.Channel{Name: "threads"}
+	reg.HandleWS("/ws/threads", "threads", threadsW)
+	reg.Handle(http.MethodGet, "/api/threads", "threads", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
+		httpx.JSON(w, r, http.StatusOK, []any{})
+		return nil
+	})
+	reg.Handle(http.MethodGet, "/api/workspaces", "workspaces", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
+		httpx.JSON(w, r, http.StatusOK, []any{})
+		return nil
+	})
 	secrets.Register(reg, dbFn)
 
 	// 2. Computer Use (upstream as-is, pure Go)
@@ -244,6 +255,10 @@ func runServe(args []string) {
 	termMgr := terminal.NewManager(nil)
 	termMgr.Idle = func() bool { return true }
 	terminal.Register(reg, termMgr)
+	reg.HandleWS("/ws/terminal", terminal.Group, &terminal.WS{
+		M:         termMgr,
+		WaitReady: func(context.Context) error { return nil },
+	})
 
 	nativePwr := &nativepower.Service{Idle: func() bool { return true }}
 	nativePwr.Register(reg)
@@ -429,6 +444,7 @@ func newLiteHTTPHandler(reg *router.Registry) http.Handler {
 		}
 		rt := reg.Lookup(r)
 		if rt == nil {
+			log.Printf("[alma-lite] 404 %s %s", r.Method, r.URL.Path)
 			httpx.Error(w, r, http.StatusNotFound, "not found in alma-lite")
 			return
 		}
