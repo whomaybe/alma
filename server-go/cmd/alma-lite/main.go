@@ -352,7 +352,9 @@ func runServe(args []string) {
 			Logf:     log.Printf,
 		}),
 	}
-	reg.HandleWS("/ws/screen", "screen-live", screenSocks)
+	reg.HandleWS("/ws/screen", "screen-live", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		screenSocks.ServeHTTP(w, r, screenlive.Options{}, false, true)
+	}))
 
 	// 6. Pure-Go WeChat channel (login routes + live bot wired directly to askagent)
 	wxStateDir := filepath.Join(dataDir, "weixin-state")
