@@ -45,6 +45,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/settings"
 	"github.com/yetone/alma/server-go/internal/store"
 	"github.com/yetone/alma/server-go/internal/terminal"
+	"github.com/yetone/alma/server-go/internal/weixin"
 	"github.com/yetone/alma/server-go/internal/weixinbot"
 	"github.com/yetone/alma/server-go/internal/wshub"
 )
@@ -124,6 +125,12 @@ func main() {
 		case "nodes":
 			runNodesCLI(os.Args[2:])
 			return
+		case "weixin-login":
+			runWeixinLoginCLI(os.Args[2:])
+			return
+		case "relay-enable":
+			runRelayEnableCLI(os.Args[2:])
+			return
 		case "serve":
 			runServe(os.Args[2:])
 			return
@@ -146,6 +153,8 @@ Usage:
                 [--project /path] [--wait 30] "<prompt>"
   alma-lite status [--server http://127.0.0.1:23001] [--token <secret>] [--wait 30] <task_id>
   alma-lite nodes  [--server http://127.0.0.1:23001] [--token <secret>]
+  alma-lite weixin-login [--server http://127.0.0.1:23001]
+  alma-lite relay-enable [--server http://127.0.0.1:23001] [--url https://relay.alma.now]
   alma-lite version
 `, buildVersion)
 }
@@ -269,6 +278,25 @@ func runServe(args []string) {
 		Settings: settingsSvc,
 		Relay:    relayRT,
 		Sync:     relaySync.Sync,
+		Live: func(ctx context.Context, sync bool, _ *jsonx.Object) (*jsonx.Object, error) {
+			if sync {
+				relaySync.Sync(ctx)
+			}
+			b, err := json.Marshal(relayRT.Status())
+			if err != nil {
+				return jsonx.NewObject(), nil
+			}
+			v, err := jsonx.Parse(b)
+			if err != nil {
+				return jsonx.NewObject(), nil
+			}
+			o, ok := jsonx.AsObject(v)
+			if !ok {
+				o = jsonx.NewObject()
+			}
+			o.Set("lanFirewall", relaySync.LanFirewall())
+			return o, nil
+		},
 	})
 
 	// 5. Built-in cross-machine multi-agent orchestrator (no MCP!)
@@ -280,34 +308,41 @@ func runServe(args []string) {
 	})
 	askSvc.Register(reg)
 
-	// 6. Optional pure-Go WeChat bot (starts automatically if credentials exist in dataDir)
+	// 6. Pure-Go WeChat channel (login routes + live bot wired directly to askagent)
 	wxStateDir := filepath.Join(dataDir, "weixin-state")
-	if _, err := os.Stat(filepath.Join(wxStateDir, "credentials.json")); err == nil {
-		bot := weixinbot.New(weixinbot.Config{
-			StateDir: wxStateDir,
-			LogDir:   filepath.Join(dataDir, "logs"),
-			Logf:     log.Printf,
-			OnMessage: func(userID, text, _ string, _ []weixinbot.Media) (weixinbot.Reply, error) {
-				req := parseWeixinDispatch(text)
-				t, _, err := askSvc.Submit(context.Background(), req)
-				if err != nil {
-					return weixinbot.Reply{Text: "派活失败: " + err.Error()}, nil
-				}
-				res, err := askSvc.Get(context.Background(), t.ID, 45*time.Second)
-				if err != nil {
-					return weixinbot.Reply{Text: fmt.Sprintf("任务已提交 (%s)，查询失败: %v", t.ID, err)}, nil
-				}
-				if res.Status == "done" {
-					return weixinbot.Reply{Text: res.Summary}, nil
-				}
-				if res.Status == "failed" {
-					return weixinbot.Reply{Text: fmt.Sprintf("执行失败 (%s): %s\n%s", t.ID, res.Error, res.Summary)}, nil
-				}
-				return weixinbot.Reply{Text: fmt.Sprintf("任务 [%s] 正在 %s/%s 执行中，可稍后查询", res.ID, res.Node, res.Agent)}, nil
-			},
-		})
-		go bot.Start()
-		log.Printf("[alma-lite] WeChat bot active (credentials found)")
+	wxBot := weixinbot.New(weixinbot.Config{
+		StateDir: wxStateDir,
+		LogDir:   filepath.Join(dataDir, "logs"),
+		Logf:     log.Printf,
+		OnMessage: func(userID, text, _ string, _ []weixinbot.Media) (weixinbot.Reply, error) {
+			req := parseWeixinDispatch(text)
+			t, _, err := askSvc.Submit(context.Background(), req)
+			if err != nil {
+				return weixinbot.Reply{Text: "派活失败: " + err.Error()}, nil
+			}
+			res, err := askSvc.Get(context.Background(), t.ID, 45*time.Second)
+			if err != nil {
+				return weixinbot.Reply{Text: fmt.Sprintf("任务已提交 (%s)，查询失败: %v", t.ID, err)}, nil
+			}
+			if res.Status == "done" {
+				return weixinbot.Reply{Text: res.Summary}, nil
+			}
+			if res.Status == "failed" {
+				return weixinbot.Reply{Text: fmt.Sprintf("执行失败 (%s): %s\n%s", t.ID, res.Error, res.Summary)}, nil
+			}
+			return weixinbot.Reply{Text: fmt.Sprintf("任务 [%s] 正在 %s/%s 执行中，可稍后查询", res.ID, res.Node, res.Agent)}, nil
+		},
+	})
+	wxSvc := &weixin.Service{
+		DataDir: dataDir,
+		Bot:     &liteWeixinBot{b: wxBot},
+		Idle:    func() bool { return true },
+		Start:   func() { go wxBot.Start() },
+	}
+	wxSvc.Register(reg)
+	if wxBot.UserLoggedIn() {
+		go wxBot.Start()
+		log.Printf("[alma-lite] WeChat bot active (credentials loaded)")
 	}
 
 	// Start E2EE relay sync asynchronously.
@@ -344,12 +379,16 @@ func runServe(args []string) {
 }
 
 func ensureLiteSchema(db *sql.DB, cfg liteConfig) error {
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS app_settings (
-		id TEXT PRIMARY KEY,
-		settings_data TEXT NOT NULL,
-		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
-	);`); err != nil {
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS app_settings (
+			id TEXT PRIMARY KEY,
+			settings_data TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY);
+		CREATE TABLE IF NOT EXISTS memory_metadata (key TEXT PRIMARY KEY, value TEXT);
+	`); err != nil {
 		return err
 	}
 	var count int
@@ -557,4 +596,47 @@ func runNodesCLI(args []string) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	fmt.Println(string(body))
+}
+
+type liteWeixinBot struct{ b *weixinbot.Bot }
+
+func (w *liteWeixinBot) Prepare() bool         { return w.b.UserLoggedIn() && !w.b.TokenStale() }
+func (w *liteWeixinBot) Adopt()                { w.b.Adopt() }
+func (w *liteWeixinBot) Logout() bool          { w.b.Forget(); return true }
+func (w *liteWeixinBot) Status() *jsonx.Object { return w.b.Status() }
+
+func runWeixinLoginCLI(args []string) {
+	fs := flag.NewFlagSet("weixin-login", flag.ExitOnError)
+	serverFlag := fs.String("server", "", "alma-lite server URL")
+	_ = fs.Parse(args)
+	srv, _ := cliBase(*serverFlag, "")
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get(srv + "/api/weixin/qrcode")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	fmt.Println(string(body))
+}
+
+func runRelayEnableCLI(args []string) {
+	fs := flag.NewFlagSet("relay-enable", flag.ExitOnError)
+	serverFlag := fs.String("server", "", "alma-lite server URL")
+	urlFlag := fs.String("url", "", "optional custom relay URL (default: official relay.alma.now)")
+	_ = fs.Parse(args)
+	srv, _ := cliBase(*serverFlag, "")
+	payload := map[string]any{"e2e": true}
+	if strings.TrimSpace(*urlFlag) != "" {
+		payload["serverUrl"] = strings.TrimSpace(*urlFlag)
+	}
+	b, _ := json.Marshal(payload)
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Post(srv+"/api/mobile-relay/enable", "application/json", bytes.NewReader(b))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	fmt.Println(string(out))
 }
