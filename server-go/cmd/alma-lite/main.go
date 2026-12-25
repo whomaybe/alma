@@ -204,11 +204,13 @@ func runServe(args []string) {
 	reg := router.New("all")
 
 	// 1. Core health, settings, secrets
+	// Report protocol-compatible semver (>= 0.4.408) so official Alma mobile app
+	// unlocks all native panels without prompting to update.
 	healthSvc := &health.Service{
 		DB:           dbFn,
 		Ready:        func() bool { return true },
 		DataDir:      dataDir,
-		Version:      buildVersion,
+		Version:      "0.9.0",
 		BuildVersion: buildVersion,
 		Headless:     func() bool { return runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" },
 	}
@@ -234,6 +236,21 @@ func runServe(args []string) {
 		httpx.JSON(w, r, http.StatusOK, []any{})
 		return nil
 	})
+	// Lightweight empty stubs for optional mobile dashboard tabs so iPhone app stays clean with 0 errors.
+	for _, p := range []string{"/api/thread-labels", "/api/models", "/api/cron/jobs", "/api/lead/all"} {
+		path := p
+		reg.Handle(http.MethodGet, path, "lite-stubs", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
+			httpx.JSON(w, r, http.StatusOK, []any{})
+			return nil
+		})
+	}
+	for _, p := range []string{"/api/alma/vitals", "/api/personal", "/api/personal/today", "/api/personal/past"} {
+		path := p
+		reg.Handle(http.MethodGet, path, "lite-stubs", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
+			httpx.JSON(w, r, http.StatusOK, map[string]any{})
+			return nil
+		})
+	}
 	secrets.Register(reg, dbFn)
 
 	// 2. Computer Use (upstream as-is, pure Go)
