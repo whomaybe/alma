@@ -41,6 +41,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/originguard"
 	"github.com/yetone/alma/server-go/internal/remotehosts"
 	"github.com/yetone/alma/server-go/internal/router"
+	"github.com/yetone/alma/server-go/internal/screenlive"
 	"github.com/yetone/alma/server-go/internal/secrets"
 	"github.com/yetone/alma/server-go/internal/settings"
 	"github.com/yetone/alma/server-go/internal/store"
@@ -228,23 +229,27 @@ func runServe(args []string) {
 	// Mobile app opens /ws/threads as its primary sync/heartbeat WebSocket.
 	threadsW := &wshub.Channel{Name: "threads"}
 	reg.HandleWS("/ws/threads", "threads", threadsW)
-	reg.Handle(http.MethodGet, "/api/threads", "threads", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
-		httpx.JSON(w, r, http.StatusOK, []any{})
-		return nil
-	})
 	reg.Handle(http.MethodGet, "/api/workspaces", "workspaces", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 		httpx.JSON(w, r, http.StatusOK, []any{})
 		return nil
 	})
 	// Lightweight empty stubs for optional mobile dashboard tabs so iPhone app stays clean with 0 errors.
-	for _, p := range []string{"/api/thread-labels", "/api/models", "/api/cron/jobs", "/api/lead/all"} {
+	for _, p := range []string{"/api/thread-labels", "/api/cron/jobs", "/api/lead/all", "/api/bots", "/api/boards", "/api/personal/runs", "/api/herdr/archive"} {
 		path := p
 		reg.Handle(http.MethodGet, path, "lite-stubs", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 			httpx.JSON(w, r, http.StatusOK, []any{})
 			return nil
 		})
 	}
-	for _, p := range []string{"/api/alma/vitals", "/api/personal", "/api/personal/today", "/api/personal/past"} {
+	reg.Handle(http.MethodGet, "/api/models", "lite-stubs", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
+		httpx.JSON(w, r, http.StatusOK, []map[string]any{
+			{"id": "alma-lite:claude", "name": "Claude CLI (Local)", "provider": "alma-lite"},
+			{"id": "alma-lite:agy", "name": "Antigravity CLI (Local)", "provider": "alma-lite"},
+			{"id": "alma-lite:codex", "name": "Codex CLI (Local)", "provider": "alma-lite"},
+		})
+		return nil
+	})
+	for _, p := range []string{"/api/alma/vitals", "/api/personal", "/api/personal/today", "/api/personal/past", "/api/update/status", "/api/translate/live/model"} {
 		path := p
 		reg.Handle(http.MethodGet, path, "lite-stubs", false, func(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 			httpx.JSON(w, r, http.StatusOK, map[string]any{})
@@ -331,7 +336,7 @@ func runServe(args []string) {
 		},
 	})
 
-	// 5. Built-in cross-machine multi-agent orchestrator (no MCP!)
+	// 5. Built-in cross-machine multi-agent orchestrator (no MCP!) + mobile chat bridge + /ws/screen
 	askSvc := askagent.New(askagent.Config{
 		NodeName: cfg.NodeName,
 		DataDir:  dataDir,
@@ -339,6 +344,15 @@ func runServe(args []string) {
 		Peers:    cfg.Peers,
 	})
 	askSvc.Register(reg)
+	newLiteChatBridge(askSvc, threadsW).Register(reg)
+
+	screenSocks := &screenlive.Sockets{
+		Hub: screenlive.NewHub(screenlive.Deps{
+			Platform: runtime.GOOS,
+			Logf:     log.Printf,
+		}),
+	}
+	reg.HandleWS("/ws/screen", "screen-live", screenSocks)
 
 	// 6. Pure-Go WeChat channel (login routes + live bot wired directly to askagent)
 	wxStateDir := filepath.Join(dataDir, "weixin-state")
