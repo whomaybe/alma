@@ -68,3 +68,7 @@ bin/alma-computer-use-mcp.mjs
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Personal private zero-QR configs (never commit real tokens/keys)
+private-config.json
+lite-config.json

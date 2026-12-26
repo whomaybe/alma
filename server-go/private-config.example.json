@@ -1,0 +1,73 @@
+{
+  "device_name": "my-mac",
+  "relay_url": "https://relay.example.invalid",
+  "relay_token": "REPLACE_WITH_LOCAL_RELAY_TOKEN",
+  "strict_auth": false,
+  "accounts": [
+    {
+      "id": "owner",
+      "name": "Owner",
+      "role": "admin",
+      "can_remote_control": true,
+      "can_terminal": true,
+      "device_keys": [
+        {
+          "id": "dk_owner_mac",
+          "device_name": "MacBook",
+          "token": "REPLACE_WITH_OWNER_DEVICE_KEY"
+        }
+      ]
+    },
+    {
+      "id": "family_member_1",
+      "name": "Family Member",
+      "role": "member",
+      "can_remote_control": false,
+      "can_terminal": false,
+      "device_keys": [
+        {
+          "id": "dk_member_phone",
+          "device_name": "Member-Phone",
+          "token": "REPLACE_WITH_MEMBER_DEVICE_KEY"
+        }
+      ]
+    },
+    {
+      "id": "guest_1",
+      "name": "Guest",
+      "role": "guest",
+      "can_remote_control": false,
+      "can_terminal": false,
+      "device_keys": [
+        {
+          "id": "dk_guest_ipad",
+          "device_name": "Guest-iPad",
+          "token": "REPLACE_WITH_GUEST_DEVICE_KEY"
+        }
+      ]
+    }
+  ],
+  "weixin_bindings": {
+    "REPLACE_WITH_OWNER_WX_ID": "owner",
+    "REPLACE_WITH_MEMBER_WX_ID": "family_member_1"
+  },
+  "probe_hosts": [
+    {
+      "id": "emi",
+      "name": "Home PC (EMI)",
+      "token": "REPLACE_WITH_PROBE_HOST_TOKEN",
+      "group_tag": "Home",
+      "region": "LAN/Tailscale",
+      "allow_remote": true,
+      "moonlight_host": "100.x.y.z",
+      "moonlight_app": "Desktop",
+      "note": "Primary workstation with on-demand Sunshine streaming"
+    }
+  ],
+  "alerts": {
+    "bark_url": "",
+    "weixin_webhook": "",
+    "ai_summary_enabled": true,
+    "net_spike_mbps": 80
+  }
+}

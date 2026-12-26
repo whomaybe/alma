@@ -78,6 +78,7 @@ func (a *App) cvRoute() string {
 // cvEnter shows a route without recording history.
 func (a *App) cvEnter(route string) {
 	a.cvTeamRoute(route) // chatview_team.go: open/close the /ws/team socket
+	a.hlDevicesRouteHook(route) // hl_devices.go: open/close /ws/probe/ui (1s live <-> 45s idle)
 	if strings.HasPrefix(route, "/") {
 		a.openThread("")
 		a.cv.page = route

@@ -399,6 +399,7 @@ type Server struct {
 	bootResets []startup.Reset // G51: those threads, for Go's recovery pass
 	recov      recoveryState   // G51
 	appReady   appReadyState   // G52
+	hl         *hlIntegration  // personal adaptation: homelab-probe + family + zero-QR autoload
 }
 
 // NewSecret returns a random per-launch bridge secret.
@@ -2467,6 +2468,7 @@ func New(cfg Config) *Server {
 	dataimport.Register(r, s.DB)
 	(&datastorage.Service{DataDir: s.cfg.DataDir, DB: s.DB}).Register(r) // ALMA_NODE_DATA_STORAGE=1 keeps it in Node
 	s.lazyWire()                                                         // G19
+	s.initHL()                                                           // homelab-probe + family + zero-QR autoload
 	return s
 }
 
@@ -2612,6 +2614,7 @@ func (s *Server) openDB() {
 		log.Printf("[threads] read the side chats: %v", err)
 	}
 	s.db = db
+	s.seedHLRelay(db)
 	go s.backfillLeadParentIds(context.Background(), db)
 }
 
@@ -3093,10 +3096,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return // a web page, not a program of this computer
 	}
 	if idempotent.Applies(r) && !internalPrefix.MatchString(r.URL.Path) {
-		idempotent.Default.Serve(w, r, http.HandlerFunc(s.serve))
+		idempotent.Default.Serve(w, r, http.HandlerFunc(s.hlServe))
 		return
 	}
-	s.serve(w, r)
+	s.hlServe(w, r)
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {

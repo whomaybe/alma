@@ -159,6 +159,7 @@ type App struct {
 	hdcChangedShown, hdcChangedAll, hdcChangedFlip map[string]bool
 
 	gd1        gd1State        // the launch target and client-only mode (gd1_launch.go)
+	hl         hlState         // personal adaptation: homelab-probe device bar + family switcher (hl_devices.go)
 	openPath   openPathState   // single-folder / single-file "Open with Alma" queue (open_path.go)
 	updRestore updRestoreState // post-update route/view restore (upd_restore.go)
 
@@ -326,6 +327,7 @@ func (a *App) Close() {
 	if a.cancel != nil {
 		a.cancel()
 	}
+	a.hlStopProbeWS()
 	a.gb1StopTimer()
 	a.ux22AwakeClose()
 	for id := range a.rc.kids {
@@ -437,6 +439,7 @@ func (a *App) Connect(base string) {
 		// client goes in by value (a.client is set on the UI thread).
 		go a.loadModels(client)
 		go a.loadSettings(client)
+		go a.hlLoadFamily(client)
 	}
 	sock.OnClose = func(error) { a.update(func() { a.connected = false; a.genSnapSeen = false }) }
 	gb1Bind(a, client, sock) // gb1_analytics.go: whose window an event is from

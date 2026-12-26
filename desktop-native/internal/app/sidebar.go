@@ -77,6 +77,8 @@ func (a *App) sbFooterPad(c *ui.Context, p *theme.Palette, border ui.Color, pad 
 		more := a.palMoreButton(c, p) // menus_more.go
 		a.palMoreMenu(c, p, more)
 		a.sxSettingsChip(c, p) // SettingsWindowChip ml-1 (sx_sidebar.go)
+		a.hlDevicesButton(c, p)
+		a.hlFamilyChip(c, p)
 		a.ux28Pill(c, p)       // ux28_snooze.go: Snoozed N
 		a.bgRunPill(c, p)      // ux_bg_runs.go: Background N
 		a.ux38Pill(c, p)       // ux38_archive.go: Archived N

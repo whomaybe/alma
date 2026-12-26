@@ -220,6 +220,9 @@ func (a *App) cvPage(c *ui.Context, p *theme.Palette) bool {
 	case a.cv.page == "/team":
 		a.cvTeamPage(c, p)
 		return true
+	case a.cv.page == hlDevicesRoute:
+		a.hlDevicesPage(c, p)
+		return true
 	}
 	return false
 }

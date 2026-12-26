@@ -105,6 +105,7 @@ func (c *Client) doReq(ctx context.Context, method, path string, body, out any, 
 	if body != nil {
 		req.Header.Set("Content-Type", ctype)
 	}
+	c.applyFamilyHeader(req)
 	var held []byte
 	if revalidate {
 		var tag string
