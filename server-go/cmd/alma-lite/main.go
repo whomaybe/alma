@@ -396,7 +396,8 @@ func runServe(args []string) {
 	// Start E2EE relay sync asynchronously.
 	go relaySync.Sync(context.Background())
 
-	handler := newLiteHTTPHandler(reg)
+	webUI := newWebUIHandler()
+	handler := newLiteHTTPHandler(reg, webUI)
 	addr := net.JoinHostPort(cfg.Bind, strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -466,7 +467,7 @@ func ensureLiteSchema(db *sql.DB, cfg liteConfig) error {
 	return nil
 }
 
-func newLiteHTTPHandler(reg *router.Registry) http.Handler {
+func newLiteHTTPHandler(reg *router.Registry, webUI http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if originguard.Refuse(w, r) {
 			return
@@ -477,6 +478,10 @@ func newLiteHTTPHandler(reg *router.Registry) http.Handler {
 		}
 		rt := reg.Lookup(r)
 		if rt == nil {
+			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") && webUI != nil {
+				webUI.ServeHTTP(w, r)
+				return
+			}
 			log.Printf("[alma-lite] 404 %s %s", r.Method, r.URL.Path)
 			httpx.Error(w, r, http.StatusNotFound, "not found in alma-lite")
 			return

@@ -121,11 +121,14 @@ func (s *Service) authorized(r *http.Request) bool {
 	if s.cfg.Token == "" {
 		return true
 	}
+	// Allow local loopback UI/CLI without manual token entry; remote callers require Bearer token.
+	if strings.HasPrefix(r.RemoteAddr, "127.0.0.1:") || strings.HasPrefix(r.RemoteAddr, "[::1]:") {
+		return true
+	}
 	auth := strings.TrimSpace(r.Header.Get("Authorization"))
 	if strings.HasPrefix(auth, "Bearer ") && strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")) == s.cfg.Token {
 		return true
 	}
-	// Always allow loopback local CLI without forcing token if not set, else require token.
 	if r.Header.Get("X-Alma-Token") == s.cfg.Token {
 		return true
 	}
