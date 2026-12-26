@@ -63,14 +63,13 @@ func (a *App) hlFamilyChip(c *ui.Context, p *theme.Palette) {
 	if name == "" {
 		name = "Owner"
 	}
-	role := "管理员"
+	label := name
 	switch a.hl.me.Role {
 	case "member":
-		role = "家人"
+		label = fmt.Sprintf("%s·%s", name, "家人")
 	case "guest":
-		role = "访客"
+		label = fmt.Sprintf("%s·%s", name, "访客")
 	}
-	label := fmt.Sprintf("%s·%s", name, role)
 	btn := ui.ButtonBase(c.Key("hl-family-chip")).Padding(3, 7).Radius(radiusMd).Background(p.Secondary).Margin(0, 0, 0, 4).Label(label)
 	btn.Children(func() {
 		ui.Text(c, label).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground)

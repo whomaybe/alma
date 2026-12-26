@@ -90,7 +90,8 @@ func TestFamilyLeastPrivilegeAndOwnerIsolation(t *testing.T) {
 	})
 	h := svc.Wrap(upstream)
 
-	// 1. Member is blocked from terminal & remote control / probe commands.
+	// 1. Member is blocked from terminal, remote control, probe commands, and
+	// owner/admin-only personal routes (including subpaths).
 	for _, blocked := range []struct {
 		method, path string
 	}{
@@ -98,6 +99,16 @@ func TestFamilyLeastPrivilegeAndOwnerIsolation(t *testing.T) {
 		{http.MethodPost, "/api/computer-use/click"},
 		{http.MethodPost, "/api/probe/hosts/emi/command"},
 		{http.MethodPost, "/api/probe/hosts/emi/stream"},
+		{http.MethodGet, "/api/tasks"},
+		{http.MethodPost, "/api/tasks/123/run"},
+		{http.MethodGet, "/api/board"},
+		{http.MethodGet, "/api/board/items"},
+		{http.MethodGet, "/api/cron"},
+		{http.MethodPost, "/api/cron/jobs"},
+		{http.MethodGet, "/api/workspaces"},
+		{http.MethodGet, "/api/workspaces/main/files"},
+		{http.MethodGet, "/api/cloud-sync"},
+		{http.MethodPost, "/api/cloud-sync/push"},
 	} {
 		req := httptest.NewRequest(blocked.method, blocked.path, nil)
 		req.Header.Set("Authorization", "Bearer "+aliceTok)

@@ -352,9 +352,45 @@ func (s *Service) Wrap(next http.Handler) http.Handler {
 	})
 }
 
+// defaultAdminOnlyPrefixes are locked to owner/admin by default for both
+// member and guest tiers (including all subpaths). To explicitly share a
+// specific route with member/guest in the future, add it to
+// sharedRouteWhitelist below instead of loosening these prefixes.
+var defaultAdminOnlyPrefixes = []string{
+	"/api/tasks",
+	"/api/board",
+	"/api/cron",
+	"/api/workspaces",
+	"/api/cloud-sync",
+}
+
+// sharedRouteWhitelist is the explicit extension point for routes under
+// defaultAdminOnlyPrefixes that should be opened to non-admin roles.
+// Keep empty by default (least privilege).
+var sharedRouteWhitelist = map[string]bool{}
+
+func hasPathPrefix(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+func isAdminOnlyByDefault(path string) bool {
+	if sharedRouteWhitelist[path] {
+		return false
+	}
+	for _, prefix := range defaultAdminOnlyPrefixes {
+		if hasPathPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) allowRoute(id *Identity, method, path string) bool {
 	if id.IsAdmin() {
 		return true
+	}
+	if isAdminOnlyByDefault(path) {
+		return false
 	}
 	// Guest tier (Tier 3): strictly forbid ALL private memory, probe telemetry/control,
 	// terminal, remote control, streaming, and admin management routes.

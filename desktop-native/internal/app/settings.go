@@ -196,6 +196,7 @@ var settingsTabs = []settingsTab{
 	{"websearch", "settings.webSearch.title", "Web Search", snSearch},
 	{"chromeRelay", "settings.chromeRelay.title", "Browser Extension", snMonitorSmartphone},
 	{"mobileRelay", "settings.mobileRelay.title", "Remote Access", snSmartphone},
+	{"devices", "", "设备与云服务", snCpu},
 	{"team", "", "Team", snUsers},
 	{"ui", "settings.ui.title", "User Interface", snPalette},
 	{"themeConfig", "settings.themeConfig.title", "Color Scheme", snBrush},

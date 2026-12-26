@@ -35,7 +35,7 @@ type settingsNavGroup struct {
 // (X: @Alex540545947 — "好多功能不知道是啥…是不是做做减法").
 var settingsNavGroups = []settingsNavGroup{
 	{"", "", []string{"general", "chat", "ui", "themeConfig", "keybindings", "whisper"}, false},
-	{"", "", []string{"providers", "agents", "workspace", "skills", "mcp", "channels", "mobileRelay"}, false},
+	{"", "", []string{"providers", "agents", "workspace", "skills", "mcp", "channels", "mobileRelay", "devices"}, false},
 	{"", "", []string{"about"}, false},
 	{"settings.navGroups.ai", "AI", []string{"prompts", "memory", "plugins", "hooks", "cron", "imageGen", "websearch", "rtkSavings"}, true},
 	{"settings.navGroups.computer", "Computer", []string{"computer-use", "activity", "appshots", "chromeRelay"}, true},
