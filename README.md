@@ -1,3 +1,11 @@
+# Alma Personal
+
+> **Unofficial personal fork** based on [`yetone/alma`](https://github.com/yetone/alma) (not affiliated with or endorsed by the official Alma project).  
+> Uses a separate app name and identifier (`Alma Personal` / `com.whomaybe.alma.personal`) so it does not overwrite the official `Alma.app`.  
+> Key personal customizations live in isolated files/packages (`homelab-probe` **Devices & Cloud Services** settings page, on-demand Sunshine/Moonlight controls, local `0600` `private-config.json` autoload, and default `owner/admin` locks on private routes). No real tokens, keys, or private relay URLs are committed here.
+
+---
+
 # Alma
 
 Alma is an AI agent harness and the GUI client for [herdr](https://herdr.dev)
